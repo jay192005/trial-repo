@@ -144,6 +144,15 @@ export function MyExpensesPage() {
                 {expense.description && (
                   <p className="text-xs text-gray-400 mt-0.5 truncate">{expense.description}</p>
                 )}
+                {expense.status === "rejected" && expense.approvals.some((a) => a.status === "rejected" && a.comment) && (
+                  <div className="mt-2 text-xs p-2.5 rounded-lg bg-red-50 text-red-700 border border-red-100 flex items-start gap-1.5">
+                    <XCircle size={14} className="flex-shrink-0 mt-0.5 text-red-500" />
+                    <span>
+                      <strong className="font-semibold text-red-800">Rejected: </strong>
+                      {expense.approvals.find((a) => a.status === "rejected")?.comment}
+                    </span>
+                  </div>
+                )}
               </div>
               <div className="text-right flex-shrink-0">
                 <p className="text-sm font-bold text-gray-900">{sym}{expense.amountInCompanyCurrency.toFixed(2)}</p>

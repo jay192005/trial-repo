@@ -29,10 +29,10 @@ export function AdminExpensesPage() {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }, [expenses, search, statusFilter, categoryFilter]);
 
-  const handleOverride = (expenseId: string, action: "approve" | "reject", e: React.MouseEvent) => {
+  const handleOverride = async (expenseId: string, action: "approve" | "reject", e: React.MouseEvent) => {
     e.stopPropagation();
     if (!currentUser) return;
-    adminOverrideExpense(expenseId, action, currentUser.id);
+    await adminOverrideExpense(expenseId, action, currentUser.id);
     toast.success(`Expense ${action}d by admin override`);
   };
 

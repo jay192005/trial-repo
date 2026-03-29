@@ -60,7 +60,7 @@ export function UsersPage() {
     setForm({
       name: user.name,
       email: user.email,
-      password: user.password,
+      password: "",
       role: user.role,
       managerId: user.managerId || "",
       department: user.department || "",
@@ -80,22 +80,22 @@ export function UsersPage() {
     return Object.keys(e).length === 0;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validate()) return;
 
     if (editUser) {
-      updateUser(editUser.id, {
+      await updateUser(editUser.id, {
         name: form.name,
         email: form.email,
-        password: form.password || editUser.password,
+        password: form.password || undefined,
         role: form.role,
         managerId: form.managerId || undefined,
         department: form.department || undefined,
       });
       toast.success("User updated successfully");
     } else {
-      const result = addUser({
+      const result = await addUser({
         name: form.name,
         email: form.email,
         password: form.password,
@@ -112,15 +112,15 @@ export function UsersPage() {
     setShowModal(false);
   };
 
-  const handleToggleActive = (user: UserType) => {
+  const handleToggleActive = async (user: UserType) => {
     if (user.id === currentUser?.id) { toast.error("Cannot deactivate your own account"); return; }
-    updateUser(user.id, { isActive: !user.isActive });
+    await updateUser(user.id, { isActive: !user.isActive });
     toast.success(user.isActive ? "User deactivated" : "User activated");
   };
 
-  const handleDelete = (userId: string) => {
+  const handleDelete = async (userId: string) => {
     if (userId === currentUser?.id) { toast.error("Cannot delete your own account"); return; }
-    removeUser(userId);
+    await removeUser(userId);
     setDeleteConfirm(null);
     toast.success("User deleted");
   };

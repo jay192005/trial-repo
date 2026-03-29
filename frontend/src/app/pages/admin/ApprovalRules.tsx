@@ -114,7 +114,7 @@ export function ApprovalRulesPage() {
     }));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.name.trim()) { toast.error("Rule name is required"); return; }
 
@@ -153,22 +153,22 @@ export function ApprovalRulesPage() {
     };
 
     if (editRule) {
-      updateApprovalRule(editRule.id, ruleData);
+      await updateApprovalRule(editRule.id, ruleData);
       toast.success("Approval rule updated");
     } else {
-      addApprovalRule(ruleData);
+      await addApprovalRule(ruleData);
       toast.success("Approval rule created");
     }
     setShowModal(false);
   };
 
-  const handleToggleActive = (rule: ApprovalRule) => {
-    updateApprovalRule(rule.id, { isActive: !rule.isActive });
+  const handleToggleActive = async (rule: ApprovalRule) => {
+    await updateApprovalRule(rule.id, { isActive: !rule.isActive });
     toast.success(rule.isActive ? "Rule deactivated" : "Rule activated");
   };
 
-  const handleDelete = (id: string) => {
-    removeApprovalRule(id);
+  const handleDelete = async (id: string) => {
+    await removeApprovalRule(id);
     setDeleteConfirm(null);
     toast.success("Rule deleted");
   };

@@ -2,15 +2,11 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import {
   type User,
   type Company,
-  getUserByEmail,
-  getUserById,
-  createUser,
-  createCompany,
-  updateUser,
-  setCurrentUserId,
-  clearCurrentUserId,
-  getCurrentUserId,
-  getCompany,
+  apiLogin,
+  apiSignup,
+  apiGetMe,
+  apiLogout,
+  getToken,
 } from "../store/data";
 
 interface SignupData {
@@ -43,15 +39,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [company, setCompany] = useState<Company | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  const loadSession = useCallback(() => {
-    const userId = getCurrentUserId();
-    if (userId) {
-      const user = getUserById(userId);
-      if (user && user.isActive) {
-        setCurrentUser(user);
-        setCompany(getCompany());
-      } else {
-        clearCurrentUserId();
+  const loadSession = useCallback(async () => {
+    const token = getToken();
+    if (token) {
+      try {
+        const { user, company: comp } = await apiGetMe();
+        if (user && user.isActive) {
+          setCurrentUser(user);
+          setCompany(comp);
+        } else {
+          apiLogout();
+        }
+      } catch {
+        apiLogout();
       }
     }
     setIsLoading(false);
@@ -63,68 +63,54 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(
     async (email: string, password: string): Promise<{ success: boolean; error?: string }> => {
-      const user = getUserByEmail(email);
-      if (!user) return { success: false, error: "No account found with this email." };
-      if (!user.isActive) return { success: false, error: "Account is inactive. Contact admin." };
-      if (user.password !== password) return { success: false, error: "Incorrect password." };
-      setCurrentUserId(user.id);
-      setCurrentUser(user);
-      setCompany(getCompany());
-      return { success: true };
+      try {
+        const result = await apiLogin(email, password);
+        setCurrentUser(result.user);
+        setCompany(result.company);
+        return { success: true };
+      } catch (err: any) {
+        return { success: false, error: err.message || "Login failed" };
+      }
     },
     []
   );
 
   const logout = useCallback(() => {
-    clearCurrentUserId();
+    apiLogout();
     setCurrentUser(null);
     setCompany(null);
   }, []);
 
   const signup = useCallback(
     async (data: SignupData): Promise<{ success: boolean; error?: string }> => {
-      const existing = getUserByEmail(data.email);
-      if (existing) return { success: false, error: "An account with this email already exists." };
-
-      // Create user first to get real id
-      const tempUser = createUser({
-        email: data.email,
-        password: data.password,
-        name: data.name,
-        role: "admin",
-        companyId: "pending",
-      });
-
-      // Create company with real adminId
-      const comp = createCompany({
-        name: data.companyName,
-        country: data.country,
-        countryCode: data.countryCode,
-        currency: data.currency,
-        currencySymbol: data.currencySymbol,
-        currencyName: data.currencyName,
-        adminId: tempUser.id,
-      });
-
-      // Update user with real companyId
-      updateUser(tempUser.id, { companyId: comp.id });
-      const finalUser = getUserById(tempUser.id)!;
-
-      setCurrentUserId(finalUser.id);
-      setCurrentUser(finalUser);
-      setCompany(comp);
-      return { success: true };
+      try {
+        const result = await apiSignup(data);
+        setCurrentUser(result.user);
+        setCompany(result.company);
+        return { success: true };
+      } catch (err: any) {
+        return { success: false, error: err.message || "Signup failed" };
+      }
     },
     []
   );
 
-  const refreshUser = useCallback(() => {
-    const userId = getCurrentUserId();
-    if (userId) setCurrentUser(getUserById(userId) ?? null);
+  const refreshUser = useCallback(async () => {
+    try {
+      const { user } = await apiGetMe();
+      setCurrentUser(user);
+    } catch {
+      // ignore
+    }
   }, []);
 
-  const refreshCompany = useCallback(() => {
-    setCompany(getCompany());
+  const refreshCompany = useCallback(async () => {
+    try {
+      const { company: comp } = await apiGetMe();
+      setCompany(comp);
+    } catch {
+      // ignore
+    }
   }, []);
 
   return (

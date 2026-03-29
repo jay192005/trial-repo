@@ -45,23 +45,23 @@ export function ExpenseDetailPage() {
 
   const submitter = users.find((u) => u.id === expense.employeeId);
 
-  const handleApprove = () => {
-    approveExpense(expense.id, currentUser.id, comment);
+  const handleApprove = async () => {
+    await approveExpense(expense.id, currentUser.id, comment);
     toast.success("Expense approved!");
     setActionModal(null);
     setComment("");
   };
 
-  const handleReject = () => {
+  const handleReject = async () => {
     if (!comment.trim()) { toast.error("Please provide a rejection reason"); return; }
-    rejectExpense(expense.id, currentUser.id, comment);
+    await rejectExpense(expense.id, currentUser.id, comment);
     toast.success("Expense rejected");
     setActionModal(null);
     setComment("");
   };
 
-  const handleAdminOverride = (action: "approve" | "reject") => {
-    adminOverrideExpense(expense.id, action, currentUser.id);
+  const handleAdminOverride = async (action: "approve" | "reject") => {
+    await adminOverrideExpense(expense.id, action, currentUser.id);
     toast.success(`Expense ${action}d via admin override`);
   };
 
@@ -152,16 +152,24 @@ export function ExpenseDetailPage() {
                 )}
               </div>
               <div className="pl-6">
-                <img
-                  src={expense.receiptDataUrl}
-                  alt="Receipt"
-                  className="max-h-32 rounded-lg border cursor-pointer object-contain hover:opacity-90 transition-opacity"
-                  style={{ borderColor: "#fce7f3" }}
-                  onClick={() => setShowReceiptModal(true)}
-                />
-                <button onClick={() => setShowReceiptModal(true)} className="mt-1 text-xs flex items-center gap-1" style={{ color: "#d63384" }}>
-                  <Eye size={11} /> View full receipt
-                </button>
+                {expense.receiptDataUrl.toLowerCase().endsWith(".pdf") ? (
+                  <button onClick={() => window.open(expense.receiptDataUrl)} className="mt-1 text-sm font-semibold flex items-center gap-1.5 px-3 py-2 rounded-lg bg-gray-50 border border-gray-200 text-gray-700 hover:bg-gray-100 transition-colors">
+                    <FileText size={16} /> Open PDF Receipt
+                  </button>
+                ) : (
+                  <>
+                    <img
+                      src={expense.receiptDataUrl}
+                      alt="Receipt"
+                      className="max-h-32 rounded-lg border cursor-pointer object-contain hover:opacity-90 transition-opacity"
+                      style={{ borderColor: "#fce7f3" }}
+                      onClick={() => setShowReceiptModal(true)}
+                    />
+                    <button onClick={() => setShowReceiptModal(true)} className="mt-1 text-xs flex items-center gap-1" style={{ color: "#d63384" }}>
+                      <Eye size={11} /> View full receipt
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           )}
@@ -397,7 +405,9 @@ export function ExpenseDetailPage() {
             <button onClick={() => setShowReceiptModal(false)} className="absolute -top-10 right-0 text-white hover:text-gray-300">
               <X size={24} />
             </button>
-            <img src={expense.receiptDataUrl} alt="Receipt" className="w-full rounded-xl shadow-2xl object-contain max-h-[80vh]" />
+            {!expense.receiptDataUrl.toLowerCase().endsWith(".pdf") && (
+              <img src={expense.receiptDataUrl} alt="Receipt" className="w-full rounded-xl shadow-2xl object-contain max-h-[80vh]" />
+            )}
           </div>
         </div>
       )}

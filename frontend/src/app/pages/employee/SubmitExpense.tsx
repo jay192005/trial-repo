@@ -10,6 +10,7 @@ import { EXPENSE_CATEGORIES, ALL_CURRENCIES, convertCurrency } from "../../utils
 import { processReceiptOCR } from "../../utils/ocr";
 import type { OCRProgress } from "../../utils/ocr";
 import { toast } from "sonner";
+import { apiUploadReceipt } from "../../store/data";
 
 interface FormData {
   title: string;
@@ -58,13 +59,14 @@ export function SubmitExpensePage() {
   };
 
   const handleFileSelect = async (file: File) => {
-    if (!file.type.startsWith("image/")) {
-      toast.error("Please upload an image file");
+    // 5MB limit
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("File is too large. Please select a file less than 5 MB");
       return;
     }
     setReceiptFile(file);
 
-    // Create preview
+
     const reader = new FileReader();
     reader.onload = (e) => {
       const dataUrl = e.target?.result as string;
@@ -82,7 +84,7 @@ export function SubmitExpensePage() {
       const result = await processReceiptOCR(receiptFile, (p) => setOCRProgress(p));
       setOcrData(result);
 
-      // Auto-fill form fields from OCR
+
       const updates: Partial<FormData> = {};
       if (result.merchantName && !form.title) updates.title = result.merchantName.substring(0, 60);
       if (result.amount) updates.amount = result.amount.toFixed(2);
@@ -124,7 +126,20 @@ export function SubmitExpensePage() {
     if (!currentUser) return;
     setIsSubmitting(true);
     try {
-      const expense = submitExpense({
+      let finalReceiptUrl = receiptDataUrl ?? undefined;
+      
+
+      if (receiptFile) {
+        try {
+          finalReceiptUrl = await apiUploadReceipt(receiptFile);
+        } catch (uploadErr) {
+          toast.error("Failed to upload receipt. Ensure your file is valid and under 5 MB.");
+          setIsSubmitting(false);
+          return;
+        }
+      }
+
+      const expense = await submitExpense({
         title: form.title,
         amount: parseFloat(form.amount),
         currency: form.currency,
@@ -132,7 +147,7 @@ export function SubmitExpensePage() {
         category: form.category,
         description: form.description,
         date: form.date,
-        receiptDataUrl: receiptDataUrl ?? undefined,
+        receiptDataUrl: finalReceiptUrl,
         ocrData: ocrData ?? undefined,
       });
       setSubmitted(true);
@@ -197,7 +212,7 @@ export function SubmitExpensePage() {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/*"
+                accept="image/*,application/pdf"
                 className="hidden"
                 onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFileSelect(f); }}
               />
@@ -206,8 +221,8 @@ export function SubmitExpensePage() {
                   <Upload size={18} style={{ color: "#d63384" }} />
                 </div>
                 <div className="text-center">
-                  <p className="text-sm font-medium text-gray-700">Drop receipt image here</p>
-                  <p className="text-xs text-gray-400">or click to browse · JPG, PNG, WebP</p>
+                  <p className="text-sm font-medium text-gray-700">Drop receipt file here</p>
+                  <p className="text-xs text-gray-400">or click to browse · JPG, PNG, PDF (&lt; 5MB)</p>
                 </div>
               </div>
             </label>

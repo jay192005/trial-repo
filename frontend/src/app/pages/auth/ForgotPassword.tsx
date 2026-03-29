@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { Mail, ArrowLeft, TrendingUp, CheckCircle, KeyRound } from "lucide-react";
-import { getUserByEmail } from "../../store/data";
+
 
 export function ForgotPassword() {
   const [email, setEmail] = useState("");
@@ -15,14 +15,9 @@ export function ForgotPassword() {
     if (!/\S+@\S+\.\S+/.test(email)) { setError("Invalid email address"); return; }
     setIsLoading(true);
     setError("");
-    await new Promise((r) => setTimeout(r, 1500)); // Simulate API call
+    // Simulate network delay
+    await new Promise((r) => setTimeout(r, 1500));
 
-    const user = getUserByEmail(email);
-    if (!user) {
-      setError("No account found with this email address.");
-      setIsLoading(false);
-      return;
-    }
     setSubmitted(true);
     setIsLoading(false);
   };

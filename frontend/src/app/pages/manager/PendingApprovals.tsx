@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { CheckCircle, XCircle, Eye, MessageSquare, X, Clock } from "lucide-react";
+import { CheckCircle, XCircle, Eye, MessageSquare, X, Clock, FileText } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useApp } from "../../context/AppContext";
 import { StatusBadge } from "../../components/shared/StatusBadge";
@@ -18,17 +18,17 @@ export function PendingApprovalsPage() {
   const pending = getPendingForApprover(currentUser.id);
   const sym = company?.currencySymbol ?? "$";
 
-  const handleAction = () => {
+  const handleAction = async () => {
     if (!actionModal) return;
     if (actionModal.action === "reject" && !comment.trim()) {
       toast.error("Please provide a reason for rejection");
       return;
     }
     if (actionModal.action === "approve") {
-      approveExpense(actionModal.id, currentUser.id, comment);
+      await approveExpense(actionModal.id, currentUser.id, comment);
       toast.success("Expense approved successfully");
     } else {
-      rejectExpense(actionModal.id, currentUser.id, comment);
+      await rejectExpense(actionModal.id, currentUser.id, comment);
       toast.success("Expense rejected");
     }
     setActionModal(null);
@@ -117,8 +117,14 @@ export function PendingApprovalsPage() {
                   {expense.receiptDataUrl && (
                     <div className="mt-3">
                       <p className="text-xs font-semibold text-gray-500 mb-1.5">Receipt</p>
-                      <img src={expense.receiptDataUrl} alt="Receipt" className="h-16 w-auto rounded-lg border object-cover cursor-pointer" style={{ borderColor: "#fce7f3" }}
-                        onClick={() => window.open(expense.receiptDataUrl)} />
+                      {expense.receiptDataUrl.toLowerCase().endsWith(".pdf") ? (
+                        <button onClick={() => window.open(expense.receiptDataUrl)} className="text-xs font-semibold flex items-center gap-1 px-3 py-1.5 rounded bg-gray-50 border border-gray-200 text-gray-700 hover:bg-gray-100 transition-colors inline-flex">
+                          <FileText size={14} /> Open PDF
+                        </button>
+                      ) : (
+                        <img src={expense.receiptDataUrl} alt="Receipt" className="h-16 w-auto rounded-lg border object-cover cursor-pointer hover:opacity-90 transition-opacity" style={{ borderColor: "#fce7f3" }}
+                          onClick={() => window.open(expense.receiptDataUrl)} />
+                      )}
                     </div>
                   )}
 

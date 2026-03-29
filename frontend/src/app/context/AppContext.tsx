@@ -3,22 +3,20 @@ import {
   type User,
   type Expense,
   type ApprovalRule,
-  getUsers,
-  getExpenses,
-  getApprovalRules,
-  createUser,
-  updateUser as storeUpdateUser,
-  deleteUser as storeDeleteUser,
-  createExpense,
-  updateExpense as storeUpdateExpense,
-  createApprovalRule,
-  updateApprovalRule as storeUpdateApprovalRule,
-  deleteApprovalRule as storeDeleteApprovalRule,
-  findApplicableRule,
-  buildApprovalSequence,
-  checkConditionalAutoApprove,
+  apiGetUsers,
+  apiGetExpenses,
+  apiGetApprovalRules,
+  apiCreateUser,
+  apiUpdateUser,
+  apiDeleteUser,
+  apiSubmitExpense,
+  apiApproveExpense,
+  apiRejectExpense,
+  apiAdminOverride,
+  apiCreateApprovalRule,
+  apiUpdateApprovalRule,
+  apiDeleteApprovalRule,
 } from "../store/data";
-import { convertCurrency } from "../utils/countries";
 import { useAuth } from "./AuthContext";
 
 interface CreateUserData {
@@ -46,208 +44,138 @@ interface AppContextType {
   users: User[];
   expenses: Expense[];
   approvalRules: ApprovalRule[];
-  addUser: (data: CreateUserData) => { success: boolean; error?: string; user?: User };
-  updateUser: (id: string, updates: Partial<User>) => void;
-  removeUser: (id: string) => void;
-  submitExpense: (data: SubmitExpenseData) => Expense;
-  approveExpense: (expenseId: string, approverId: string, comment: string) => void;
-  rejectExpense: (expenseId: string, approverId: string, comment: string) => void;
-  adminOverrideExpense: (expenseId: string, action: "approve" | "reject", adminId: string) => void;
-  addApprovalRule: (data: Omit<ApprovalRule, "id" | "createdAt">) => ApprovalRule;
-  updateApprovalRule: (id: string, updates: Partial<ApprovalRule>) => void;
-  removeApprovalRule: (id: string) => void;
+  addUser: (data: CreateUserData) => Promise<{ success: boolean; error?: string; user?: User }>;
+  updateUser: (id: string, updates: Partial<User> & { password?: string }) => Promise<void>;
+  removeUser: (id: string) => Promise<void>;
+  submitExpense: (data: SubmitExpenseData) => Promise<Expense>;
+  approveExpense: (expenseId: string, approverId: string, comment: string) => Promise<void>;
+  rejectExpense: (expenseId: string, approverId: string, comment: string) => Promise<void>;
+  adminOverrideExpense: (expenseId: string, action: "approve" | "reject", adminId: string) => Promise<void>;
+  addApprovalRule: (data: Omit<ApprovalRule, "id" | "createdAt">) => Promise<ApprovalRule>;
+  updateApprovalRule: (id: string, updates: Partial<ApprovalRule>) => Promise<void>;
+  removeApprovalRule: (id: string) => Promise<void>;
   getPendingForApprover: (userId: string) => Expense[];
   getEmployeeExpenses: (userId: string) => Expense[];
   getTeamExpenses: (managerId: string) => Expense[];
-  refresh: () => void;
+  refresh: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const { currentUser, company } = useAuth();
+  const { currentUser } = useAuth();
   const [users, setUsers] = useState<User[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [approvalRules, setApprovalRules] = useState<ApprovalRule[]>([]);
 
-  const refresh = useCallback(() => {
-    setUsers(getUsers());
-    setExpenses(getExpenses());
-    setApprovalRules(getApprovalRules());
-  }, []);
+  const refresh = useCallback(async () => {
+    if (!currentUser) return;
+    try {
+      const [u, e, r] = await Promise.all([
+        apiGetUsers(),
+        apiGetExpenses("all"),
+        apiGetApprovalRules(),
+      ]);
+      setUsers(u);
+      setExpenses(e);
+      setApprovalRules(r);
+    } catch (err) {
+      console.error("Failed to refresh data:", err);
+    }
+  }, [currentUser]);
 
   useEffect(() => {
-    refresh();
+    if (currentUser) {
+      refresh();
+    }
   }, [refresh, currentUser]);
 
   const addUser = useCallback(
-    (data: CreateUserData): { success: boolean; error?: string; user?: User } => {
-      if (!company) return { success: false, error: "No company found" };
-      const existing = getUsers().find((u) => u.email.toLowerCase() === data.email.toLowerCase());
-      if (existing) return { success: false, error: "A user with this email already exists." };
-      const user = createUser({ ...data, companyId: company.id });
-      setUsers(getUsers());
-      return { success: true, user };
+    async (data: CreateUserData): Promise<{ success: boolean; error?: string; user?: User }> => {
+      try {
+        const result = await apiCreateUser(data);
+        await refresh();
+        return { success: true, user: result.user };
+      } catch (err: any) {
+        return { success: false, error: err.message };
+      }
     },
-    [company]
+    [refresh]
   );
 
-  const updateUser = useCallback((id: string, updates: Partial<User>) => {
-    storeUpdateUser(id, updates);
-    setUsers(getUsers());
-  }, []);
+  const updateUser = useCallback(
+    async (id: string, updates: Partial<User>) => {
+      await apiUpdateUser(id, updates);
+      await refresh();
+    },
+    [refresh]
+  );
 
-  const removeUser = useCallback((id: string) => {
-    storeDeleteUser(id);
-    setUsers(getUsers());
-  }, []);
+  const removeUser = useCallback(
+    async (id: string) => {
+      await apiDeleteUser(id);
+      await refresh();
+    },
+    [refresh]
+  );
 
   const submitExpense = useCallback(
-    (data: SubmitExpenseData): Expense => {
-      if (!currentUser || !company) throw new Error("Not authenticated");
-      const amountInCompanyCurrency = convertCurrency(data.amount, data.currency, company.currency);
-      const exchangeRate = amountInCompanyCurrency / data.amount;
-
-      const allUsers = getUsers();
-      const rules = getApprovalRules();
-      const rule = findApplicableRule(
-        { amount: amountInCompanyCurrency, currency: data.currency, category: data.category },
-        rules
-      );
-
-      let approvals: Expense["approvals"] = [];
-      let status: Expense["status"] = "approved";
-
-      if (rule) {
-        approvals = buildApprovalSequence(rule, currentUser, allUsers);
-        status = approvals.length > 0 ? "pending" : "approved";
-      }
-
-      const expense = createExpense({
-        employeeId: currentUser.id,
-        employeeName: currentUser.name,
-        companyId: company.id,
-        title: data.title,
-        amount: data.amount,
-        currency: data.currency,
-        currencySymbol: data.currencySymbol,
-        exchangeRate,
-        amountInCompanyCurrency,
-        category: data.category,
-        description: data.description,
-        date: data.date,
-        receiptDataUrl: data.receiptDataUrl,
-        ocrData: data.ocrData,
-        status,
-        approvalRuleId: rule?.id,
-        currentApproverStep: 0,
-        approvals,
-      });
-
-      setExpenses(getExpenses());
+    async (data: SubmitExpenseData): Promise<Expense> => {
+      const expense = await apiSubmitExpense(data);
+      await refresh();
       return expense;
     },
-    [currentUser, company]
+    [refresh]
   );
 
   const approveExpense = useCallback(
-    (expenseId: string, approverId: string, comment: string) => {
-      const allExpenses = getExpenses();
-      const expense = allExpenses.find((e) => e.id === expenseId);
-      if (!expense) return;
-      if (expense.status !== "pending") return;
-
-      const step = expense.currentApproverStep;
-      const updatedApprovals = expense.approvals.map((a, idx) =>
-        idx === step
-          ? { ...a, status: "approved" as const, comment, timestamp: new Date().toISOString() }
-          : a
-      );
-
-      // Check if there's an applicable rule for conditional auto-approve
-      const rules = getApprovalRules();
-      const rule = rules.find((r) => r.id === expense.approvalRuleId);
-
-      let newStatus: Expense["status"] = "pending";
-      let nextStep = step + 1;
-
-      if (rule) {
-        const isAutoApprove = checkConditionalAutoApprove(updatedApprovals, rule, approverId);
-        if (isAutoApprove) {
-          newStatus = "approved";
-          // Mark remaining as skipped
-          updatedApprovals.forEach((a, idx) => {
-            if (idx > step && a.status === "pending") {
-              updatedApprovals[idx] = { ...a, status: "skipped" };
-            }
-          });
-        }
-      }
-
-      if (newStatus === "pending") {
-        if (nextStep >= updatedApprovals.length) {
-          newStatus = "approved";
-        }
-      }
-
-      storeUpdateExpense(expenseId, {
-        approvals: updatedApprovals,
-        currentApproverStep: nextStep,
-        status: newStatus,
-      });
-      setExpenses(getExpenses());
+    async (expenseId: string, _approverId: string, comment: string) => {
+      await apiApproveExpense(expenseId, comment);
+      await refresh();
     },
-    []
+    [refresh]
   );
 
-  const rejectExpense = useCallback((expenseId: string, approverId: string, comment: string) => {
-    const allExpenses = getExpenses();
-    const expense = allExpenses.find((e) => e.id === expenseId);
-    if (!expense) return;
-
-    const step = expense.currentApproverStep;
-    const updatedApprovals = expense.approvals.map((a, idx) => {
-      if (idx === step) return { ...a, status: "rejected" as const, comment, timestamp: new Date().toISOString() };
-      if (idx > step) return { ...a, status: "skipped" as const };
-      return a;
-    });
-
-    storeUpdateExpense(expenseId, {
-      approvals: updatedApprovals,
-      status: "rejected",
-    });
-    setExpenses(getExpenses());
-  }, []);
+  const rejectExpense = useCallback(
+    async (expenseId: string, _approverId: string, comment: string) => {
+      await apiRejectExpense(expenseId, comment);
+      await refresh();
+    },
+    [refresh]
+  );
 
   const adminOverrideExpense = useCallback(
-    (expenseId: string, action: "approve" | "reject", adminId: string) => {
-      storeUpdateExpense(expenseId, {
-        status: action === "approve" ? "approved" : "rejected",
-        adminOverrideBy: adminId,
-      });
-      setExpenses(getExpenses());
+    async (expenseId: string, action: "approve" | "reject", _adminId: string) => {
+      await apiAdminOverride(expenseId, action);
+      await refresh();
     },
-    []
+    [refresh]
   );
 
   const addApprovalRule = useCallback(
-    (data: Omit<ApprovalRule, "id" | "createdAt">): ApprovalRule => {
-      const rule = createApprovalRule(data);
-      setApprovalRules(getApprovalRules());
+    async (data: Omit<ApprovalRule, "id" | "createdAt">): Promise<ApprovalRule> => {
+      const rule = await apiCreateApprovalRule(data);
+      await refresh();
       return rule;
     },
-    []
+    [refresh]
   );
 
-  const updateApprovalRule = useCallback((id: string, updates: Partial<ApprovalRule>) => {
-    storeUpdateApprovalRule(id, updates);
-    setApprovalRules(getApprovalRules());
-  }, []);
+  const updateApprovalRule = useCallback(
+    async (id: string, updates: Partial<ApprovalRule>) => {
+      await apiUpdateApprovalRule(id, updates);
+      await refresh();
+    },
+    [refresh]
+  );
 
-  const removeApprovalRule = useCallback((id: string) => {
-    storeDeleteApprovalRule(id);
-    setApprovalRules(getApprovalRules());
-  }, []);
+  const removeApprovalRule = useCallback(
+    async (id: string) => {
+      await apiDeleteApprovalRule(id);
+      await refresh();
+    },
+    [refresh]
+  );
 
   const getPendingForApprover = useCallback(
     (userId: string): Expense[] => {

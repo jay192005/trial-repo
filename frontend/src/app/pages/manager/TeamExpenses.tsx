@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
 import { useNavigate } from "react-router";
-import { Search, Users } from "lucide-react";
+import { Search, Users, XCircle } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useApp } from "../../context/AppContext";
 import { StatusBadge } from "../../components/shared/StatusBadge";
@@ -136,6 +136,15 @@ export function TeamExpensesPage() {
                     <td className="px-5 py-3">
                       <p className="text-sm font-medium text-gray-800">{e.title}</p>
                       <p className="text-xs text-gray-400 max-w-36 truncate">{e.description}</p>
+                      {e.status === "rejected" && e.approvals.some((a) => a.status === "rejected" && a.comment) && (
+                        <div className="mt-1.5 text-[11px] p-1.5 rounded-md bg-red-50 text-red-700 border border-red-100 flex items-start gap-1 max-w-[200px]">
+                          <XCircle size={12} className="flex-shrink-0 mt-[1px] text-red-500" />
+                          <span className="truncate">
+                            <strong className="font-semibold text-red-800">Rejected: </strong>
+                            {e.approvals.find((a) => a.status === "rejected")?.comment}
+                          </span>
+                        </div>
+                      )}
                     </td>
                     <td className="px-5 py-3">
                       <p className="text-sm font-bold text-gray-900">{sym}{e.amountInCompanyCurrency.toFixed(2)}</p>

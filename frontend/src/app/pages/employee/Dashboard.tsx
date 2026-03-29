@@ -105,6 +105,15 @@ export function EmployeeDashboard() {
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-gray-900">{expense.title}</p>
                   <p className="text-xs text-gray-500">{expense.category} · {new Date(expense.date).toLocaleDateString()}</p>
+                  {expense.status === "rejected" && expense.approvals.some((a) => a.status === "rejected" && a.comment) && (
+                    <div className="mt-1.5 text-xs p-2 rounded-lg bg-red-50 text-red-700 border border-red-100 flex items-start gap-1">
+                      <XCircle size={13} className="flex-shrink-0 mt-0.5 text-red-500" />
+                      <span className="truncate">
+                        <strong className="font-semibold text-red-800">Rejected: </strong>
+                        {expense.approvals.find((a) => a.status === "rejected")?.comment}
+                      </span>
+                    </div>
+                  )}
                 </div>
                 <div className="text-right flex-shrink-0">
                   <p className="text-sm font-bold text-gray-900">{sym}{expense.amountInCompanyCurrency.toFixed(2)}</p>
